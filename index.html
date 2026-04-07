@@ -124,8 +124,6 @@ background:radial-gradient(ellipse at center,transparent 50%,#050510cc 100%);
 <div id="overlay">
 <div class="title-big">NEON RUN</div>
 <button class="start-btn" onclick="startGame()">START</button>
-<div>SPACE / TAP = JUMP</div>
-<div>P = PAUSE | R = RESTART</div>
 </div>
 
 <script>
@@ -133,6 +131,7 @@ background:radial-gradient(ellipse at center,transparent 50%,#050510cc 100%);
 const canvas=document.getElementById("c")
 const ctx=canvas.getContext("2d")
 const overlay=document.getElementById("overlay")
+const originalOverlay = overlay.innerHTML
 
 function resize(){
 canvas.width=Math.min(900,window.innerWidth-32)
@@ -145,15 +144,13 @@ if(P.y>ground)P.y=ground
 }
 
 resize()
-window.addEventListener("resize",resize)
 
 let state="idle"
 let paused=false
 
 let score=0
-let hiScore=0
+let hiScore=localStorage.getItem("neon_hi") || 0
 let lives=3
-let frame=0
 let speed=5
 let spawnTimer=0
 
@@ -186,7 +183,8 @@ this.jumps++
 update(){
 const ground=canvas.height-120-this.h
 
-this.vy+=0.7
+this.vy+=0.9
+this.vy=Math.min(this.vy,20)
 this.y+=this.vy
 
 if(this.y>=ground){
@@ -202,7 +200,7 @@ if(this.invincible>0)this.invincible--
 },
 
 draw(){
-ctx.fillStyle="#00f5ff"
+ctx.fillStyle = this.invincible>0 ? "#ffee00" : "#00f5ff"
 ctx.fillRect(this.x,this.y,this.w,this.h)
 },
 
@@ -221,11 +219,9 @@ const OBS_TYPES=[
 ]
 
 function spawnObstacle(){
-
 const ground=canvas.height-120
 
 let type
-
 do{
 type=OBS_TYPES[Math.floor(Math.random()*OBS_TYPES.length)]
 }while(lastObstacle==="WALL"&&type.label==="WALL")
@@ -237,13 +233,11 @@ x:canvas.width+20,
 y:ground-type.h,
 w:type.w,
 h:type.h,
-label:type.label,
-vx:-(speed+Math.random()*1.5)
+label:type.label
 })
 }
 
 function drawObstacle(o){
-
 ctx.strokeStyle="#ff00aa"
 ctx.strokeRect(o.x,o.y,o.w,o.h)
 }
@@ -259,6 +253,7 @@ document.getElementById("lives").textContent=lives
 }
 
 function hitPlayer(){
+if(P.invincible>0) return
 
 lives--
 
@@ -272,20 +267,22 @@ P.invincible=120
 
 function gameLoop(){
 
+requestAnimationFrame(gameLoop)
+
 if(state!=="playing"||paused)return
 
 ctx.clearRect(0,0,canvas.width,canvas.height)
 
-frame++
-
 score+=speed/30
-if(score>hiScore)hiScore=score
+if(score>hiScore){
+hiScore=score
+localStorage.setItem("neon_hi",hiScore)
+}
 
 speed=5+score/600
 if(speed>10)speed=10
 
 spawnTimer--
-
 if(spawnTimer<=0){
 spawnObstacle()
 spawnTimer=60+Math.random()*40
@@ -294,27 +291,29 @@ spawnTimer=60+Math.random()*40
 obstacles=obstacles.filter(o=>o.x+o.w>-20)
 
 obstacles.forEach(o=>{
-o.x+=o.vx
-
+o.x-=speed
 drawObstacle(o)
 
-if(P.invincible<=0){
 if(rectsOverlap(P.getBounds(),o)){
 hitPlayer()
-}
 }
 })
 
 P.update()
 P.draw()
 
-updateHUD()
+ctx.strokeStyle="#00f5ff33"
+ctx.beginPath()
+ctx.moveTo(0,canvas.height-120)
+ctx.lineTo(canvas.width,canvas.height-120)
+ctx.stroke()
 
-requestAnimationFrame(gameLoop)
+updateHUD()
 }
 
 function startGame(){
 
+overlay.innerHTML = originalOverlay
 overlay.classList.add("hidden")
 
 state="playing"
@@ -323,7 +322,6 @@ paused=false
 score=0
 lives=3
 speed=5
-frame=0
 
 obstacles=[]
 spawnTimer=80
@@ -331,12 +329,9 @@ spawnTimer=80
 P.reset()
 
 updateHUD()
-
-gameLoop()
 }
 
 function showGameOver(){
-
 overlay.classList.remove("hidden")
 
 overlay.innerHTML=`
@@ -360,7 +355,6 @@ jump()
 
 if(e.code==="KeyP"){
 paused=!paused
-if(!paused)gameLoop()
 }
 
 if(e.code==="KeyR"&&state==="dead"){
@@ -370,6 +364,8 @@ startGame()
 })
 
 canvas.addEventListener("pointerdown",jump)
+
+gameLoop()
 
 </script>
 </body>
